@@ -1,4 +1,5 @@
 import { Logo } from "./Logo";
+import { WorkspaceNavigation } from "./WorkspaceNavigation";
 import type { AppTheme, GpuStatus, MemSnapshot } from "../types";
 import type { EventConnectionState } from "../api/useEvents";
 import type { View } from "../workspaces";
@@ -69,20 +70,6 @@ export function ModelStatus({
   const connectionColor =
     connectionState === "ready" ? "bg-emerald-400" : connected ? "bg-amber-400" : "bg-red-500";
 
-  const moveTab = (index: number, key: string) => {
-    let next = index;
-    if (key === "ArrowRight") next = (index + 1) % tabs.length;
-    else if (key === "ArrowLeft") next = (index - 1 + tabs.length) % tabs.length;
-    else if (key === "Home") next = 0;
-    else if (key === "End") next = tabs.length - 1;
-    else return false;
-    const target = tabs[next];
-    if (!target) return false;
-    onView(target.id);
-    requestAnimationFrame(() => document.getElementById(`workspace-tab-${target.id}`)?.focus());
-    return true;
-  };
-
   return (
     <header className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-2 border-b border-line bg-base/95 px-3 py-2 md:grid-cols-[auto_minmax(0,1fr)_auto] md:gap-4 md:px-5 md:py-3">
       <div className="contents">
@@ -106,36 +93,7 @@ export function ModelStatus({
           )}
         </div>
 
-        <div
-          role="tablist"
-          aria-label="Workspaces"
-          aria-orientation="horizontal"
-          className="col-span-2 row-start-2 flex w-full min-w-0 max-w-full items-center gap-1 overflow-x-auto rounded-lg border border-line bg-control p-1 md:col-span-1 md:col-start-2 md:row-start-1"
-        >
-          {tabs.map((t, index) => (
-            <button
-              id={`workspace-tab-${t.id}`}
-              key={t.id}
-              role="tab"
-              aria-selected={view === t.id}
-              aria-controls={`workspace-panel-${t.id}`}
-              tabIndex={view === t.id ? 0 : -1}
-              onClick={() => onView(t.id)}
-              onMouseEnter={() => onPrefetch?.(t.id)}
-              onFocus={() => onPrefetch?.(t.id)}
-              onKeyDown={(event) => {
-                if (moveTab(index, event.key)) event.preventDefault();
-              }}
-              className={`rounded-md px-3 py-1 text-sm font-medium transition ${
-                view === t.id
-                  ? "bg-accent text-ui-inverse shadow-sm"
-                  : "text-ui-muted hover:bg-control-hover hover:text-ui"
-              }`}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
+        <WorkspaceNavigation tabs={tabs} view={view} onView={onView} onPrefetch={onPrefetch} />
       </div>
 
       <div className="col-start-2 row-start-1 flex shrink-0 items-center gap-2 text-sm md:col-start-3 md:gap-3">
