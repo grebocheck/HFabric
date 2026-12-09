@@ -484,3 +484,42 @@ test("chat recovers malformed defaults and keeps sampling scoped to the selected
   await expect.poll(() => submitted?.seed).toBe(0);
   expect(submitted).not.toHaveProperty("top_p");
 });
+
+test("narrow workspace navigation reveals restored and keyboard-selected tabs", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await installApiStub(page, { welcomeSeen: true });
+  await page.goto("/");
+
+  const strip = page.getByRole("tablist", { name: "Workspaces" });
+  const images = strip.getByRole("tab", { name: "Images", exact: true });
+  const settings = strip.getByRole("tab", { name: "Settings", exact: true });
+  const scrollLeft = page.getByRole("button", { name: "Scroll workspaces left" });
+  const scrollRight = page.getByRole("button", { name: "Scroll workspaces right" });
+
+  await expect(scrollLeft).toBeDisabled();
+  await scrollRight.click();
+  await expect(scrollLeft).toBeEnabled();
+  await expect(images).toHaveAttribute("aria-selected", "true");
+
+  await images.focus();
+  await page.keyboard.press("End");
+  await expect(settings).toBeFocused();
+  await expect(settings).toHaveAttribute("aria-selected", "true");
+  await expect(settings).toBeInViewport({ ratio: 0.99 });
+  await expect(scrollRight).toBeDisabled();
+
+  await page.reload();
+  await expect(settings).toHaveAttribute("aria-selected", "true");
+  await expect(settings).toBeInViewport({ ratio: 0.99 });
+  await expect(scrollRight).toBeDisabled();
+
+  await settings.focus();
+  await page.keyboard.press("Home");
+  await expect(images).toBeFocused();
+  await expect(images).toBeInViewport({ ratio: 0.99 });
+  await expect(scrollLeft).toBeDisabled();
+
+  await page.setViewportSize({ width: 1800, height: 900 });
+  await expect(scrollLeft).toBeHidden();
+  await expect(scrollRight).toBeHidden();
+});
