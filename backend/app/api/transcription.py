@@ -23,6 +23,7 @@ from fastapi.responses import FileResponse
 
 from ..config import settings
 from ..core.arbiter import GpuArbiter
+from ..services.task_ownership import run_owned
 from ..util import uploads as uploads_util
 from .contracts import (
     ERROR_RESPONSES,
@@ -196,21 +197,25 @@ async def transcribe_audio(
         if settings.transcription_device.lower() != "cpu"
         else nullcontext()
     )
+    async def transcribe_owned() -> dict[str, Any]:
+        async with lane:
+            return await asyncio.to_thread(
+                _run_transcription,
+                engine,
+                model,
+                audio_path,
+                (language or "").strip() or None,
+                task,
+                (initial_prompt or "").strip() or None,
+            )
+
     started = time.monotonic()
     try:
-        async with lane:
-            result = await asyncio.wait_for(
-                asyncio.to_thread(
-                    _run_transcription,
-                    engine,
-                    model,
-                    audio_path,
-                    (language or "").strip() or None,
-                    task,
-                    (initial_prompt or "").strip() or None,
-                ),
-                timeout=settings.transcription_timeout_seconds,
-            )
+        result = await run_owned(
+            transcribe_owned(),
+            name="hfabric-transcription",
+            timeout=settings.transcription_timeout_seconds,
+        )
     except TimeoutError as exc:
         raise HTTPException(504, "transcription timed out") from exc
     except Exception as exc:  # noqa: BLE001 - surface local model/runtime failures.

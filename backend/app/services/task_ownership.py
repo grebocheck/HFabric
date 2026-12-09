@@ -11,8 +11,8 @@ logger = logging.getLogger("hfabric")
 _TASKS: set[asyncio.Task] = set()
 
 
-async def run_owned[T](work: Coroutine[Any, Any, T], *, name: str, timeout: float) -> T:
-    """Timeout the waiter while the owner retains its locks/files/GPU lane.
+async def run_owned[T](work: Coroutine[Any, Any, T], *, name: str, timeout: float | None) -> T:
+    """Allow the waiter to time out or cancel without interrupting the owner.
 
     Python cannot interrupt a running native inference thread. The owner's
     finally blocks must therefore run after inference, even after a timeout.

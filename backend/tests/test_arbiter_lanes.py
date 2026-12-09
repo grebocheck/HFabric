@@ -126,3 +126,25 @@ async def test_exclusive_voice_handoff_cannot_override_resident_pin():
     assert arbiter.current is resident
     assert resident.loaded
     assert arbiter.status()["lanes"] == []
+
+
+async def test_same_audio_lane_stays_active_until_last_scope_exits():
+    bus = EventBus()
+    arbiter = GpuArbiter(bus)
+    lane = [{"id": "tts", "label": "TTS synthesis"}]
+
+    async with bus.subscribe() as events:
+        async with arbiter.gpu_lane("tts", "TTS synthesis"):
+            assert events.get_nowait()["lanes"] == lane
+            async with arbiter.gpu_lane("tts", "TTS synthesis"):
+                assert arbiter.status()["lanes"] == lane
+                assert events.empty()
+            assert arbiter.status()["lanes"] == lane
+            assert events.empty()
+            with pytest.raises(GpuLaneConflict, match="TTS synthesis"):
+                await arbiter.free_all()
+            with pytest.raises(GpuLaneConflict, match="TTS synthesis"):
+                await arbiter.activate_lane("voice", "Live Voice", exclusive=True)
+
+        assert events.get_nowait()["lanes"] == []
+        assert events.empty()

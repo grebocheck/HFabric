@@ -79,6 +79,9 @@ class GpuArbiter:
         # they're tracked purely so status()/the topbar report that the GPU is busy
         # instead of "idle" while one runs. Insertion-ordered.
         self._lanes: dict[str, str] = {}
+        # Each short audio request owns a separate lease. Status still groups
+        # requests by their stable lane ID, not by individual owner.
+        self._scoped_lanes: dict[object, tuple[str, str]] = {}
         # Exclusive lanes (currently realtime Voice) cannot coexist with a heavy
         # resident. Keeping this distinction lets short TTS/transcribe lanes retain
         # their existing observability-only behavior.
@@ -148,8 +151,9 @@ class GpuArbiter:
                 raise self._usage_conflict("free GPU memory")
             if self._resident_pin is not None:
                 raise self._pin_conflict("free GPU memory")
-            if self._lanes:
-                labels = ", ".join(self._lanes.values())
+            lanes = self._lane_labels()
+            if lanes:
+                labels = ", ".join(lanes.values())
                 raise GpuLaneConflict(
                     f"cannot free GPU memory while an external lane is active: {labels}",
                     status=self.status(),
@@ -169,6 +173,7 @@ class GpuArbiter:
             self._active_uses.clear()
             self._resident_pin = None
             self._lanes.clear()
+            self._scoped_lanes.clear()
             self._exclusive_lanes.clear()
 
             if self._current is not None:
@@ -375,7 +380,10 @@ class GpuArbiter:
                 self._check_idle_guard(idle_guard)
                 if self._active_uses:
                     raise self._usage_conflict(f"activate {label}")
-                other_lanes = [name for key, name in self._lanes.items() if key != lane_id]
+                other_lanes = dict.fromkeys([
+                    *[name for key, name in self._lanes.items() if key != lane_id],
+                    *[name for _, name in self._scoped_lanes.values()],
+                ])
                 if other_lanes:
                     raise GpuLaneConflict(
                         f"cannot activate {label}; another GPU lane is active: "
@@ -422,13 +430,34 @@ class GpuArbiter:
 
     @asynccontextmanager
     async def gpu_lane(self, lane_id: str, label: str, *, exclusive: bool = False):
-        """Scope a short-lived GPU lane (TTS/transcribe) so it is always released,
-        even if the work raises."""
-        await self.activate_lane(lane_id, label, exclusive=exclusive, unload_resident=exclusive)
+        """Keep a lane registered for the lifetime of the underlying work."""
+        if exclusive:
+            await self.activate_lane(lane_id, label, exclusive=True, unload_resident=True)
+            try:
+                yield
+            finally:
+                await self.deactivate_lane(lane_id)
+            return
+
+        owner = object()
         try:
+            async with self._lock:
+                if self._exclusive_lanes:
+                    raise self._lane_conflict(f"activate {label}")
+                previous = self._lane_labels()
+                self._scoped_lanes[owner] = (lane_id, label)
+                if self._lane_labels() != previous:
+                    await self._publish_status()
             yield
         finally:
-            await self.deactivate_lane(lane_id)
+            async with self._lock:
+                previous = self._lane_labels()
+                self._scoped_lanes.pop(owner, None)
+                if self._lane_labels() != previous:
+                    await self._publish_status()
+
+    def _lane_labels(self) -> dict[str, str]:
+        return {**self._lanes, **dict(self._scoped_lanes.values())}
 
     async def _ensure_locked(
         self, backend: GpuBackend, *, publish_status: bool = True
@@ -766,7 +795,7 @@ class GpuArbiter:
             ],
             "lanes": [
                 {"id": lane_id, "label": label}
-                for lane_id, label in self._lanes.items()
+                for lane_id, label in self._lane_labels().items()
             ],
             "pin": dict(self._resident_pin) if self._resident_pin is not None else None,
         }

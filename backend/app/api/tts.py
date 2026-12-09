@@ -8,7 +8,7 @@ side effects.
 from __future__ import annotations
 
 import asyncio
-from contextlib import nullcontext
+from contextlib import nullcontext, suppress
 from datetime import UTC, datetime
 import json
 from pathlib import Path
@@ -22,6 +22,7 @@ from pydantic import BaseModel, Field
 
 from ..config import settings
 from ..core.arbiter import GpuArbiter
+from ..services.task_ownership import run_owned
 from .contracts import (
     ERROR_RESPONSES,
     TtsGenerateOut,
@@ -145,21 +146,34 @@ async def generate_tts(
         if settings.tts_gpu_layers > 0
         else nullcontext()
     )
-    started = time.monotonic()
-    try:
+    async def synthesize_owned() -> tuple[int | None, bytes, bytes]:
         async with lane:
             proc = await asyncio.create_subprocess_exec(
                 *command,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
             )
-            stdout, stderr = await asyncio.wait_for(
-                proc.communicate(), timeout=settings.tts_timeout_seconds
-            )
+            communication = asyncio.create_task(proc.communicate())
+            try:
+                stdout, stderr = await asyncio.wait_for(
+                    asyncio.shield(communication), timeout=settings.tts_timeout_seconds
+                )
+            except (TimeoutError, asyncio.CancelledError):
+                # Reap the child before releasing the lane. A simultaneous
+                # normal exit can win the race with kill().
+                with suppress(ProcessLookupError):
+                    proc.kill()
+                await communication
+                raise
+            return proc.returncode, stdout, stderr
+
+    started = time.monotonic()
+    try:
+        # An HTTP cancellation must not interrupt process creation or cleanup.
+        returncode, stdout, stderr = await run_owned(
+            synthesize_owned(), name="hfabric-tts", timeout=None
+        )
     except TimeoutError as exc:
-        if "proc" in locals():
-            proc.kill()
-            await proc.communicate()
         raise HTTPException(504, "TTS generation timed out") from exc
     except OSError as exc:
         raise HTTPException(500, f"could not start llama-tts: {exc}") from exc
@@ -167,9 +181,9 @@ async def generate_tts(
     duration = time.monotonic() - started
     stdout_text = stdout.decode("utf-8", errors="replace")
     stderr_text = stderr.decode("utf-8", errors="replace")
-    if proc.returncode != 0:
+    if returncode != 0:
         out_path.unlink(missing_ok=True)
-        detail = stderr_text.strip() or stdout_text.strip() or f"exit code {proc.returncode}"
+        detail = stderr_text.strip() or stdout_text.strip() or f"exit code {returncode}"
         raise HTTPException(500, detail[-2000:])
     if not out_path.exists():
         raise HTTPException(500, "llama-tts finished without producing audio")
