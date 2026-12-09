@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 
 from httpx import AsyncClient
+import pytest
 
 from app.main import app
 
@@ -161,3 +162,48 @@ async def test_request_id_follows_job_events_without_leaking_internal_params(app
     assert started["queue_age_s"] >= 0
     loaded = next(event for event in observed if event["type"] == "model.loaded")
     assert loaded["duration_s"] >= 0
+
+
+@pytest.mark.parametrize("job_type", ["image", "video"])
+async def test_media_job_completion_preserves_event_contract(app_client, job_type):
+    models = (await app_client.get("/api/models")).json()
+    model = next(item for item in models if item["job_type"] == job_type)
+    request_id = "ui.media-completion"
+    params = {"prompt": "a test", "steps": 2, "width": 256, "height": 256}
+    if job_type == "video":
+        params.update(frames=9, fps=8)
+
+    async with app.state.bus.subscribe() as events:
+        response = await app_client.post(
+            "/api/jobs",
+            headers={"X-Request-ID": request_id},
+            json=[{"type": job_type, "model_id": model["id"], "params": params}],
+        )
+        assert response.status_code == 200, response.text
+        job_id = response.json()[0]["id"]
+
+        relevant = []
+        async with asyncio.timeout(15):
+            while True:
+                event = await events.get()
+                if event.get("job_id") != job_id:
+                    continue
+                assert event["type"] != "job.error", event
+                if event["type"] in {f"{job_type}.ready", "job.done"}:
+                    relevant.append(event)
+                if event["type"] == "job.done":
+                    break
+
+    ready, done = relevant
+    assert ready["type"] == f"{job_type}.ready"
+    assert ready["request_id"] == request_id
+    assert done["job_type"] == job_type
+    assert done["request_id"] == request_id
+    assert "text" not in done
+    assert "tool_child_job_id" not in done
+    persisted = (await app_client.get(f"/api/jobs/{job_id}")).json()
+    assert persisted["status"] == "done"
+    if job_type == "image":
+        assert persisted["result"]["image_ids"] == [ready["image_id"]]
+    else:
+        assert persisted["result"]["video_id"] == ready["video_id"]

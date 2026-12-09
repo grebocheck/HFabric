@@ -139,21 +139,10 @@ class JobResultService:
                     request_id=snap.params.get("_request_id"),
                 )
             )
-        done = Event(
-            EventType.JOB_DONE,
-            job_id=snap.id,
-            job_type=snap.type.value,
-            request_id=snap.params.get("_request_id"),
-        )
-        if chat_markdown is not None:
-            done = Event(
-                EventType.JOB_DONE,
-                job_id=snap.id,
-                job_type=snap.type.value,
-                text=chat_markdown,
-                request_id=snap.params.get("_request_id"),
-            )
-        await self._bus.publish(done)
+        if chat_markdown is None:
+            await self._publish_job_done(snap)
+        else:
+            await self._publish_job_done(snap, text=chat_markdown)
 
     async def finish_video(
         self,
@@ -194,14 +183,7 @@ class JobResultService:
                 request_id=snap.params.get("_request_id"),
             )
         )
-        await self._bus.publish(
-            Event(
-                EventType.JOB_DONE,
-                job_id=snap.id,
-                job_type=snap.type.value,
-                request_id=snap.params.get("_request_id"),
-            )
-        )
+        await self._publish_job_done(snap)
 
     async def finish_llm(
         self,
@@ -274,25 +256,20 @@ class JobResultService:
                     request_id=snap.params.get("_request_id"),
                 )
             )
-            await self._bus.publish(
-                Event(
-                    EventType.JOB_DONE,
-                    job_id=snap.id,
-                    job_type=snap.type.value,
-                    text=child_text,
-                    tool_child_job_id=child_job_id,
-                    request_id=snap.params.get("_request_id"),
-                )
-            )
+            await self._publish_job_done(snap, text=child_text, tool_child_job_id=child_job_id)
             self._notify_queue()
             return
+        await self._publish_job_done(snap, text=reply_text)
+
+    async def _publish_job_done(self, snap: JobSnapshot, **details: Any) -> None:
+        """Publish the shared completion envelope without filling absent optional fields."""
         await self._bus.publish(
             Event(
                 EventType.JOB_DONE,
                 job_id=snap.id,
                 job_type=snap.type.value,
-                text=reply_text,
                 request_id=snap.params.get("_request_id"),
+                **details,
             )
         )
 

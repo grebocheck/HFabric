@@ -6,7 +6,9 @@
     "version": "0.13.8",
     "command": "python scripts/install_profiles.py --compile-locks",
     "exclude_newer": "2026-11-17T08:09:09Z",
-    "exclude_newer_packages": {}
+    "exclude_newer_packages": {
+      "filelock": "2026-11-23T00:00:00Z"
+    }
   },
   "torch": {
     "torch": "2.11.0",

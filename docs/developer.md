@@ -91,7 +91,25 @@ npm run test:e2e
 
 The browser suite intercepts the API and runs without a GPU. It covers first
 run, token authentication, critical workspace flows, accessibility checks and
-narrow viewports. Generated API types must stay synchronized:
+narrow viewports. Run it against a running frontend (Vite defaults to port
+5173, or set `E2E_BASE_URL` for a preview server).
+
+When the Playwright browser download is unavailable, use a locally installed,
+reasonably current Chromium or Chrome instead. Set the absolute path to the
+browser executable (not its containing folder):
+
+```bash
+E2E_CHROMIUM_EXECUTABLE=/usr/bin/chromium npm run test:e2e
+```
+
+In PowerShell, set `$env:E2E_CHROMIUM_EXECUTABLE` to the browser path before
+`npm run test:e2e`. Leave it unset to use Playwright's bundled browser, as CI
+does. This fallback retains traces and screenshots, but disables video
+recording so it does not require a separate Playwright FFmpeg download.
+Browser overrides can differ from CI; a run still fails if the supplied
+browser cannot launch.
+
+Generated API types must stay synchronized:
 
 ```powershell
 .\.venv\Scripts\python backend\scripts\export_openapi.py frontend\openapi.json
