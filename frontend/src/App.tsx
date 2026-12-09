@@ -6,6 +6,7 @@ import { ModelStatus } from "./components/ModelStatus";
 import { ToastHost } from "./components/Toast";
 import { Welcome } from "./components/Welcome";
 import { SkeletonRows } from "./components/WorkspaceChrome";
+import { WorkspaceModeTabs } from "./components/WorkspaceModeTabs";
 import { useAppController } from "./useAppController";
 import {
   loadChat,
@@ -119,79 +120,60 @@ export default function App() {
   const workspaceRenderers: Record<View, () => ReactNode> = {
     images: () => (
       <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden p-2 sm:p-4">
-        <div
-          role="tablist"
-          aria-label="Image mode"
-          className="mb-3 flex shrink-0 items-center gap-1 self-start rounded-lg border border-line bg-control p-1"
+        <WorkspaceModeTabs
+          label="Image mode"
+          modes={[{ id: "generate", label: "Generate" }, { id: "edit", label: "Edit" }]}
+          value={imageMode}
+          onChange={setImageMode}
         >
-          {(
-            [
-              ["generate", "Generate"],
-              ["edit", "Edit"],
-            ] as const
-          ).map(([id, modeLabel]) => (
-            <button
-              key={id}
-              role="tab"
-              aria-selected={imageMode === id}
-              onClick={() => setImageMode(id)}
-              className={`rounded-md px-3 py-1 text-sm font-medium transition ${
-                imageMode === id
-                  ? "bg-accent text-ui-inverse shadow-sm"
-                  : "text-ui-muted hover:bg-control-hover hover:text-ui"
-              }`}
-            >
-              {modeLabel}
-            </button>
-          ))}
-        </div>
-        {imageMode === "generate" ? (
-          <div className="grid min-h-0 min-w-0 flex-1 grid-cols-[minmax(320px,390px)_minmax(0,1fr)_minmax(280px,330px)] grid-rows-[minmax(0,1fr)] gap-4 overflow-hidden max-[1240px]:grid-cols-[minmax(320px,380px)_minmax(0,1fr)] max-[1240px]:grid-rows-[minmax(0,1fr)_300px] max-[860px]:block max-[860px]:overflow-x-hidden max-[860px]:overflow-y-auto max-[480px]:gap-3">
-            <ImageComposer
-              models={models}
-              modelsLoading={modelsLoading}
-              loras={loras}
-              lorasLoading={lorasLoading}
-              presets={presets}
-              presetsLoading={presetsLoading}
-              onPresetsChanged={refreshPresets}
-              promptDraft={promptDraft}
-              setPromptDraft={setPromptDraft}
-              apply={composerApply}
-            />
-            <ResultPreview
-              images={images}
-              focusImage={queueImage}
-              onOpenHistory={() => setView("history")}
-              onReproduce={onReproduce}
-              onEdit={onEdit}
-              onUpscale={onUpscale}
-              generating={imageJobs.some((j) => j.status === "running")}
-              hasImageModels={hasImageModels}
-              modelsLoading={modelsLoading}
-              onGetModels={() => setView("models")}
-            />
-            <QueuePanel jobs={imageJobs} models={models} images={images}
-              onSelectImage={(id) => setQueueImage((current) => ({ id, revision: (current?.revision ?? 0) + 1 }))}
-              onChanged={refreshJobs} note={arbiterNote} />
-          </div>
-        ) : (
-          <div className="min-h-0 flex-1 overflow-hidden">
-            <EditWorkspace
-              models={models}
-              modelsLoading={modelsLoading}
-              loras={loras}
-              lorasLoading={lorasLoading}
-              presets={presets}
-              presetsLoading={presetsLoading}
-              jobs={imageJobs}
-              images={images}
-              apply={editApply}
-              onQueued={refreshJobs}
-              onGetModels={() => setView("models")}
-            />
-          </div>
-        )}
+          {imageMode === "generate" ? (
+            <div className="grid min-h-0 min-w-0 flex-1 grid-cols-[minmax(320px,390px)_minmax(0,1fr)_minmax(280px,330px)] grid-rows-[minmax(0,1fr)] gap-4 overflow-hidden max-[1240px]:grid-cols-[minmax(320px,380px)_minmax(0,1fr)] max-[1240px]:grid-rows-[minmax(0,1fr)_300px] max-[860px]:block max-[860px]:overflow-x-hidden max-[860px]:overflow-y-auto max-[480px]:gap-3">
+              <ImageComposer
+                models={models}
+                modelsLoading={modelsLoading}
+                loras={loras}
+                lorasLoading={lorasLoading}
+                presets={presets}
+                presetsLoading={presetsLoading}
+                onPresetsChanged={refreshPresets}
+                promptDraft={promptDraft}
+                setPromptDraft={setPromptDraft}
+                apply={composerApply}
+              />
+              <ResultPreview
+                images={images}
+                focusImage={queueImage}
+                onOpenHistory={() => setView("history")}
+                onReproduce={onReproduce}
+                onEdit={onEdit}
+                onUpscale={onUpscale}
+                generating={imageJobs.some((j) => j.status === "running")}
+                hasImageModels={hasImageModels}
+                modelsLoading={modelsLoading}
+                onGetModels={() => setView("models")}
+              />
+              <QueuePanel jobs={imageJobs} models={models} images={images}
+                onSelectImage={(id) => setQueueImage((current) => ({ id, revision: (current?.revision ?? 0) + 1 }))}
+                onChanged={refreshJobs} note={arbiterNote} />
+            </div>
+          ) : (
+            <div className="min-h-0 flex-1 overflow-hidden">
+              <EditWorkspace
+                models={models}
+                modelsLoading={modelsLoading}
+                loras={loras}
+                lorasLoading={lorasLoading}
+                presets={presets}
+                presetsLoading={presetsLoading}
+                jobs={imageJobs}
+                images={images}
+                apply={editApply}
+                onQueued={refreshJobs}
+                onGetModels={() => setView("models")}
+              />
+            </div>
+          )}
+        </WorkspaceModeTabs>
       </main>
     ),
     video: () => (
@@ -217,41 +199,26 @@ export default function App() {
     ),
     history: () => (
       <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden p-2 sm:p-4">
-        <div
-          role="tablist"
-          aria-label="History type"
-          className="mb-3 flex shrink-0 items-center gap-1 self-start rounded-lg border border-line bg-control p-1"
+        <WorkspaceModeTabs
+          label="History type"
+          modes={[{ id: "images", label: "Images" }, { id: "videos", label: "Videos" }]}
+          value={historyMode}
+          onChange={setHistoryMode}
         >
-          {(
-            [
-              ["images", "Images"],
-              ["videos", "Videos"],
-            ] as const
-          ).map(([id, label]) => (
-            <button
-              key={id}
-              role="tab"
-              aria-selected={historyMode === id}
-              onClick={() => setHistoryMode(id)}
-              className={`rounded-md px-3 py-1 text-sm font-medium transition ${historyMode === id ? "bg-accent text-ui-inverse shadow-sm" : "text-ui-muted hover:bg-control-hover hover:text-ui"}`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-        <div className="min-h-0 flex-1 overflow-hidden">
-          {historyMode === "images" ? (
-            <Gallery
-              models={models}
-              reloadSignal={imageEpoch}
-              onReproduce={onReproduce}
-              onEdit={onEdit}
-              onUpscale={onUpscale}
-            />
-          ) : (
-            <VideoHistory videos={videos} onDeleted={refreshVideos} />
-          )}
-        </div>
+          <div className="min-h-0 flex-1 overflow-hidden">
+            {historyMode === "images" ? (
+              <Gallery
+                models={models}
+                reloadSignal={imageEpoch}
+                onReproduce={onReproduce}
+                onEdit={onEdit}
+                onUpscale={onUpscale}
+              />
+            ) : (
+              <VideoHistory videos={videos} onDeleted={refreshVideos} />
+            )}
+          </div>
+        </WorkspaceModeTabs>
       </main>
     ),
     llm: () => (

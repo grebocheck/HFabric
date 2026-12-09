@@ -1,6 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
 const baseURL = process.env.E2E_BASE_URL ?? "http://127.0.0.1:5173";
+const chromiumExecutable = process.env.E2E_CHROMIUM_EXECUTABLE?.trim();
 
 export default defineConfig({
   testDir: "./e2e",
@@ -16,14 +17,20 @@ export default defineConfig({
     contextOptions: { reducedMotion: "reduce" },
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
-    video: "retain-on-failure",
+    // Recording also needs Playwright's separately downloaded FFmpeg binary.
+    video: chromiumExecutable ? "off" : "retain-on-failure",
   },
   projects: [
     {
       name: "chromium",
-      // The full Chromium channel uses the browser's current headless mode,
-      // matching headed rendering more closely than the legacy headless shell.
-      use: { ...devices["Desktop Chrome"], channel: "chromium" },
+      use: {
+        ...devices["Desktop Chrome"],
+        // Keep the bundled browser in CI; a restricted/dev machine can opt
+        // into its own executable without changing the npm dependency graph.
+        ...(chromiumExecutable
+          ? { launchOptions: { executablePath: chromiumExecutable } }
+          : { channel: "chromium" as const }),
+      },
     },
   ],
 });
