@@ -4832,6 +4832,26 @@
       "QueuePlanOut": {
         "additionalProperties": true,
         "properties": {
+          "blocked": {
+            "default": 0,
+            "title": "Blocked",
+            "type": "integer"
+          },
+          "blocked_reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "voice_lane",
+                  "resident_pinned"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blocked Reason"
+          },
           "current_model": {
             "anyOf": [
               {
@@ -14881,7 +14901,7 @@
     },
     "/api/jobs/plan": {
       "get": {
-        "description": "Predict how the scheduler will drain the current queue: the model-swap\ncount and the run sequence. Lets the user trust that a mixed batch swaps once\nand uses the same selection rule as the live worker.",
+        "description": "Predict the runnable queue under the worker's current restrictions.",
         "operationId": "queue_plan_api_jobs_plan_get",
         "responses": {
           "200": {

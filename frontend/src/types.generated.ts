@@ -765,9 +765,7 @@ export interface paths {
         };
         /**
          * Queue Plan
-         * @description Predict how the scheduler will drain the current queue: the model-swap
-         *     count and the run sequence. Lets the user trust that a mixed batch swaps once
-         *     and uses the same selection rule as the live worker.
+         * @description Predict the runnable queue under the worker's current restrictions.
          */
         get: operations["queue_plan_api_jobs_plan_get"];
         put?: never;
@@ -3453,6 +3451,13 @@ export interface components {
         };
         /** QueuePlanOut */
         QueuePlanOut: {
+            /**
+             * Blocked
+             * @default 0
+             */
+            blocked?: number;
+            /** Blocked Reason */
+            blocked_reason?: ("voice_lane" | "resident_pinned") | null;
             /** Current Model */
             current_model?: string | null;
             /** Current Model Id */

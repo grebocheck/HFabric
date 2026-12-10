@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { api } from "../api/client";
 import { Badge } from "./Badge";
 import { ResilientImage } from "./ResilientImage";
 import { toast } from "./Toast";
-import type { ArbiterNote, ImageItem, Job, Model, QueuePlan } from "../types";
+import type { ArbiterNote, GpuStatus, ImageItem, Job, Model, QueuePlan } from "../types";
+import { useQueuePlan } from "../useQueuePlan";
+import { QueueWaitNotice } from "./QueueWaitNotice";
 
 const statusColor: Record<string, string> = {
   queued: "text-ui-muted",
@@ -23,22 +25,22 @@ const statusBorder: Record<string, string> = {
 
 const order: Record<string, number> = { running: 0, queued: 1, error: 2, done: 3, cancelled: 4 };
 
-// Only the "why is the queue blocked" reasons belong in the queue banner;
-// transient swaps are shown on the System timeline instead.
-const BLOCKING_NOTE_TONES: Record<string, string> = {
-  ram_budget: "border-error-border bg-error-bg text-error-fg",
-  voice_lane: "border-info-border bg-info-bg text-info-fg",
-  resident_pinned: "border-success-border bg-success-bg text-success-fg",
-};
-
-export function QueuePanel({ jobs, onChanged, note, models = [], images = [], onSelectImage }: {
-  jobs: Job[]; onChanged: () => void | Promise<void>; note?: ArbiterNote | null;
+export function QueuePanel({ jobs, onChanged, note, gpu, allJobsKey, models = [], images = [], onSelectImage }: {
+  jobs: Job[]; onChanged: () => void | Promise<void>; note?: ArbiterNote | null; gpu?: GpuStatus; allJobsKey?: string;
   models?: Model[]; images?: ImageItem[]; onSelectImage?: (id: string) => void;
 }) {
   const [draggedId, setDraggedId] = useState<string | null>(null);
-  const [plan, setPlan] = useState<QueuePlan | null>(null);
   const [busy, setBusy] = useState(false);
   const mutation = useRef(false);
+  const queueKey = useMemo(
+    () => jobs
+      .filter((job) => job.status === "queued" || job.status === "running")
+      .map((job) => `${job.id}:${job.status}:${job.priority}`)
+      .join("|"),
+    [jobs],
+  );
+  const plan = useQueuePlan(allJobsKey ?? queueKey, gpu);
+  const activeNote = note?.reason === "voice_lane" || note?.reason === "resident_pinned" ? null : note;
   const sorted = useMemo(
     () => {
       const planned = new Map((plan?.steps.flatMap((step) => step.job_ids ?? []) ?? []).map((id, index) => [id, index]));
@@ -55,29 +57,6 @@ export function QueuePanel({ jobs, onChanged, note, models = [], images = [], on
   const running = jobs.filter((job) => job.status === "running").length;
   const queued = jobs.filter((job) => job.status === "queued").length;
   const finished = jobs.filter((job) => job.status === "done" || job.status === "cancelled").length;
-  const queueKey = useMemo(
-    () => jobs
-      .filter((job) => job.status === "queued" || job.status === "running")
-      .map((job) => `${job.id}:${job.status}:${job.priority}`)
-      .join("|"),
-    [jobs],
-  );
-
-  useEffect(() => {
-    let active = true;
-    setPlan(null);
-    api.queuePlan()
-      .then((next) => {
-        if (active) setPlan(next);
-      })
-      .catch(() => {
-        if (active) setPlan(null);
-      });
-    return () => {
-      active = false;
-    };
-  }, [queueKey]);
-
   const perform = async (operation: () => Promise<unknown>) => {
     if (mutation.current) return;
     mutation.current = true;
@@ -111,7 +90,7 @@ export function QueuePanel({ jobs, onChanged, note, models = [], images = [], on
   const renderJob = (job: Job) => {
     const index = queuedJobs.findIndex((item) => item.id === job.id);
     return <JobCard key={job.id} job={job} draggedId={draggedId} setDraggedId={setDraggedId}
-      reorderQueued={reorderQueued} perform={perform} busy={busy} note={jobNote(note, job)}
+      reorderQueued={reorderQueued} perform={perform} busy={busy} note={jobNote(activeNote, job)}
       position={index >= 0 ? index + 1 : undefined}
       onMoveUp={index > 0 ? () => void reorderQueued(queuedJobs[index - 1].id, job.id) : undefined}
       onMoveDown={index >= 0 && index < queuedJobs.length - 1 ? () => void reorderQueued(queuedJobs[index + 1].id, job.id) : undefined}
@@ -139,9 +118,10 @@ export function QueuePanel({ jobs, onChanged, note, models = [], images = [], on
             Clear finished
           </button>
         </div>
-        {note && BLOCKING_NOTE_TONES[note.reason] ? (
-          <div className={`mt-2 rounded-md border px-2.5 py-1.5 text-[11px] leading-4 ${BLOCKING_NOTE_TONES[note.reason]}`}>
-            {note.message}
+        <QueueWaitNotice plan={plan} />
+        {activeNote?.reason === "ram_budget" ? (
+          <div className="mt-2 rounded-md border border-error-border bg-error-bg px-2.5 py-1.5 text-[11px] leading-4 text-error-fg">
+            {activeNote.message}
           </div>
         ) : null}
       </div>
@@ -154,7 +134,7 @@ export function QueuePanel({ jobs, onChanged, note, models = [], images = [], on
         ) : (
           <div className="space-y-2">
             {running ? <div className="space-y-2"><QueueHeading>Generating now</QueueHeading>{sorted.filter((job) => job.status === "running").map(renderJob)}</div> : null}
-            {queued ? <div className="space-y-2"><QueueHeading>Up next · {queued}</QueueHeading><p className="text-[11px] text-ui-subtle">Drag or use arrows to change the order.</p>{queuedJobs.map(renderJob)}</div> : null}
+            {queued ? <div className="space-y-2"><QueueHeading>{plan?.blocked ? "Queued" : "Up next"} · {queued}</QueueHeading><p className="text-[11px] text-ui-subtle">Drag or use arrows to change the order.</p>{queuedJobs.map(renderJob)}</div> : null}
             {!running && !queued ? <p className="py-3 text-center text-xs text-ui-subtle">All jobs finished</p> : null}
             {jobs.some((job) => job.status === "error") ? <div className="space-y-2"><QueueHeading>Needs attention</QueueHeading>{sorted.filter((job) => job.status === "error").map(renderJob)}</div> : null}
             {finished ? <details className="rounded-md border border-line"><summary className="cursor-pointer px-2.5 py-2 text-xs text-ui-muted">Completed · {finished}</summary><div className="space-y-2 border-t border-line p-2">{sorted.filter((job) => job.status === "done" || job.status === "cancelled").map(renderJob)}</div></details> : null}
@@ -285,7 +265,7 @@ function JobCard({
 }
 
 function QueuePlanPreview({ plan }: { plan: QueuePlan | null }) {
-  if (!plan || plan.queued === 0) return null;
+  if (!plan || plan.steps.length === 0) return null;
   return (
     <div className="mt-2 rounded-md border border-line bg-control px-2.5 py-2">
       <div className="mb-1 text-[10px] uppercase tracking-wide text-ui-subtle">
@@ -326,9 +306,6 @@ function noteLine(note: ArbiterNote): string {
   }
   if (note.reason === "warm_evict") {
     return `waiting: evict warm ${note.model ?? "model"} for RAM`;
-  }
-  if (note.reason === "resident_pinned") {
-    return "waiting: resident LLM API is pinned";
   }
   return note.message;
 }

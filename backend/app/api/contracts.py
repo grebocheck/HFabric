@@ -341,6 +341,8 @@ class QueueReorderOut(ApiContract):
 
 class QueuePlanOut(ApiContract):
     queued: int
+    blocked: int = 0
+    blocked_reason: Literal["voice_lane", "resident_pinned"] | None = None
     swaps: int
     current_model_id: str | None = None
     current_model: str | None = None

@@ -154,7 +154,7 @@ export default function App() {
               />
               <QueuePanel jobs={imageJobs} models={models} images={images}
                 onSelectImage={(id) => setQueueImage((current) => ({ id, revision: (current?.revision ?? 0) + 1 }))}
-                onChanged={refreshJobs} note={arbiterNote} />
+                onChanged={refreshJobs} note={arbiterNote} gpu={gpu} allJobsKey={queueKey} />
             </div>
           ) : (
             <div className="min-h-0 flex-1 overflow-hidden">
@@ -193,7 +193,7 @@ export default function App() {
               setView("history");
             }}
           />
-          <QueuePanel jobs={videoJobs} models={models} onChanged={refreshJobs} note={arbiterNote} />
+          <QueuePanel jobs={videoJobs} models={models} onChanged={refreshJobs} note={arbiterNote} gpu={gpu} allJobsKey={queueKey} />
         </div>
       </main>
     ),

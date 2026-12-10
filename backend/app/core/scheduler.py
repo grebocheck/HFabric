@@ -223,10 +223,16 @@ class Worker:
                 job.progress = 0.0
                 job.started_at = None
 
-    async def _pick_next(self) -> JobSnapshot | None:
+    def queue_admission(self) -> tuple[bool, dict[str, str] | None]:
+        """Snapshot of the restrictions on which queued jobs can start."""
         from ..services.voice_engine import realtime  # noqa: PLC0415
 
-        if realtime.session_active() or self._arbiter.exclusive_lane_active:
+        paused = realtime.session_active() or self._arbiter.exclusive_lane_active
+        return paused, self._arbiter.resident_pin
+
+    async def _pick_next(self) -> JobSnapshot | None:
+        paused, pin = self.queue_admission()
+        if paused:
             if not self._voice_parked:
                 self._voice_parked = True
                 await self._bus.publish(
@@ -249,7 +255,6 @@ class Worker:
             )
 
         async with session_scope() as session:
-            pin = self._arbiter.resident_pin
             filters = [Job.status == JobStatus.QUEUED]
             if pin is not None:
                 filters.append(Job.model_id == pin.get("model_id"))

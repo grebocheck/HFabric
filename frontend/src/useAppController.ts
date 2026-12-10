@@ -281,6 +281,7 @@ export function useAppController() {
             family: (e.family as string) ?? null,
             warm: Array.isArray(e.warm) ? (e.warm as GpuStatus["warm"]) : [],
             lanes: Array.isArray(e.lanes) ? (e.lanes as GpuStatus["lanes"]) : [],
+            pin: e.pin && typeof e.pin === "object" ? (e.pin as GpuStatus["pin"]) : null,
           });
           break;
         case "job.progress":
