@@ -207,3 +207,64 @@ async def test_media_job_completion_preserves_event_contract(app_client, job_typ
         assert persisted["result"]["image_ids"] == [ready["image_id"]]
     else:
         assert persisted["result"]["video_id"] == ready["video_id"]
+
+
+@pytest.mark.parametrize("voice", ["live", "exclusive"])
+async def test_queue_plan_explains_voice_pause_and_resumes(app_client, monkeypatch, voice):
+    from app.services.voice_engine import realtime
+
+    # Freeze the worker so the queued snapshot doesn't change between calls.
+    assert await app.state.worker.stop(cleanup_arbiter=False)
+    model = next(m for m in (await app_client.get("/api/models")).json() if m["job_type"] == "llm")
+    response = await app_client.post("/api/jobs", json=[
+        {"type": "llm", "model_id": model["id"], "params": {"prompt": "hello"}},
+    ])
+    assert response.status_code < 300
+    job_id = response.json()[0]["id"]
+
+    arbiter = app.state.arbiter
+    if voice == "live":
+        monkeypatch.setattr(realtime, "session_active", lambda: True)
+    else:
+        await arbiter.activate_lane("voice-offline", "voice conversion", exclusive=True)
+    paused = (await app_client.get("/api/jobs/plan")).json()
+    assert paused["queued"] == 1
+    assert paused["blocked"] == 1
+    assert paused["blocked_reason"] == "voice_lane"
+    assert paused["steps"] == []
+    assert paused["swaps"] == 0
+
+    monkeypatch.setattr(realtime, "session_active", lambda: False)
+    await arbiter.deactivate_lane("voice-offline")
+    resumed = (await app_client.get("/api/jobs/plan")).json()
+    assert resumed["blocked"] == 0
+    assert resumed["blocked_reason"] is None
+    assert resumed["steps"][0]["job_ids"] == [job_id]
+
+
+async def test_queue_plan_only_schedules_pinned_model_even_at_lower_priority(app_client):
+    assert await app.state.worker.stop(cleanup_arbiter=False)
+    models = (await app_client.get("/api/models")).json()
+    llm = next(m["id"] for m in models if m["job_type"] == "llm")
+    image = next(m["id"] for m in models if m["job_type"] == "image")
+    response = await app_client.post("/api/jobs", json=[
+        {"type": "image", "model_id": image, "priority": 10, "params": {"prompt": "wait"}},
+        {"type": "llm", "model_id": llm, "priority": 0, "params": {"prompt": "first"}},
+    ])
+    assert response.status_code < 300
+    image_job, llm_job = response.json()
+    arbiter = app.state.arbiter
+    await arbiter.ensure(app.state.registry.get_backend(llm))
+    await arbiter.pin_current("llm_api", "LLM API server")
+
+    pinned = (await app_client.get("/api/jobs/plan")).json()
+    assert pinned["queued"] == 2
+    assert pinned["blocked"] == 1
+    assert pinned["blocked_reason"] == "resident_pinned"
+    assert [step["job_ids"] for step in pinned["steps"]] == [[llm_job["id"]]]
+
+    assert await arbiter.unpin("llm_api")
+    unpinned = (await app_client.get("/api/jobs/plan")).json()
+    assert unpinned["blocked"] == 0
+    assert unpinned["blocked_reason"] is None
+    assert [step["job_ids"] for step in unpinned["steps"]] == [[image_job["id"]], [llm_job["id"]]]

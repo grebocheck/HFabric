@@ -523,3 +523,48 @@ test("narrow workspace navigation reveals restored and keyboard-selected tabs", 
   await expect(scrollLeft).toBeHidden();
   await expect(scrollRight).toBeHidden();
 });
+
+
+test("queue plan explains blocked work on reload and refreshes when the GPU is released", async ({ page }) => {
+  await installApiStub(page, { welcomeSeen: true, fakeWebSocket: true, routes: {
+    "/api/capabilities": { status: 503, body: { detail: "Capability probe unavailable" } },
+    "/api/images/stats": { body: { today: 0, total: 0, by_model: [] } },
+    "/api/models/profiles": { body: [] },
+    "/api/settings": { body: { stub_mode: true, counts: {}, acceleration: {}, memory: {} } },
+    "/api/voice/engine/status": { body: { metrics: { provider_health: {} } } },
+  } });
+  let paused = true;
+  await page.route("**/api/jobs/plan", (route) => route.fulfill({ json: {
+    queued: 2,
+    blocked: paused ? 2 : 0,
+    blocked_reason: paused ? "voice_lane" : null,
+    swaps: 0,
+    current_model: null,
+    steps: paused ? [] : [{ model_id: "studio", model: "Studio model", type: "image", count: 2 }],
+  } }));
+  await page.goto("/");
+  await page.getByRole("tablist", { name: "Workspaces" }).getByRole("tab", { name: "System" }).click();
+  const plan = page.getByRole("region", { name: "Queue plan" });
+  await expect(plan.getByRole("status")).toContainText("2 jobs waiting. A voice operation is using the GPU.");
+  await expect(plan.getByText("Studio model")).toHaveCount(0);
+
+  await page.reload();
+  await expect(plan.getByRole("status")).toBeVisible();
+  // The websocket events invalidate the snapshot even if the queue hasn't changed.
+  const emitGpu = (lanes: { id: string; label: string }[]) => page.evaluate((value) =>
+    (window as typeof window & { __emitHfabricEvent: (event: unknown) => void }).__emitHfabricEvent(value),
+    { type: "gpu.status", lanes, ts: Date.now() },
+  );
+  await expect.poll(() => page.evaluate(() =>
+    (window as typeof window & { __hfabricSocketCount: () => number }).__hfabricSocketCount(),
+  )).toBe(1);
+  await Promise.all([
+    page.waitForResponse("**/api/jobs/plan"),
+    emitGpu([{ id: "voice", label: "Live Voice" }]),
+  ]);
+  await expect(plan.getByRole("status")).toBeVisible();
+  paused = false;
+  await emitGpu([]);
+  await expect(plan.getByText("Studio model")).toBeVisible();
+  await expect(plan.getByRole("status")).toHaveCount(0);
+});

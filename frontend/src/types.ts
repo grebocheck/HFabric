@@ -175,7 +175,7 @@ type QueuePlanStep = Pick<
 
 export type QueuePlan = Pick<
   Api["QueuePlanOut"],
-  "current_model" | "current_model_id" | "queued" | "swaps"
+  "current_model" | "current_model_id" | "queued" | "swaps" | "blocked" | "blocked_reason"
 > & {
   steps: QueuePlanStep[];
 };

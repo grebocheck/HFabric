@@ -3,6 +3,8 @@ import { preferences } from "../settings/workspacePreferences";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api/client";
 import { SetupDoctor } from "./SetupDoctor";
+import { QueueWaitNotice } from "./QueueWaitNotice";
+import { useQueuePlan } from "../useQueuePlan";
 import { StatusPill, WorkspaceHeader } from "./WorkspaceChrome";
 import { toast } from "./Toast";
 import type {
@@ -36,7 +38,7 @@ export function SystemPanel({
   version?: string;
 }) {
   const [settings, setSettings] = useState<RuntimeSettings | null>(null);
-  const [plan, setPlan] = useState<QueuePlan | null>(null);
+  const plan = useQueuePlan(queueKey, gpu);
   const [imageStats, setImageStats] = useState<ImageStats | null>(null);
   const [profiles, setProfiles] = useState<ModelProfile[]>([]);
   const [voiceStatus, setVoiceStatus] = useState<VoiceEngineStatus | null>(null);
@@ -56,13 +58,6 @@ export function SystemPanel({
   useEffect(() => {
     refreshProfiles();
   }, [refreshProfiles]);
-
-  // Refetch the swap-plan whenever the queue or the resident model changes.
-  useEffect(() => {
-    api.queuePlan().then(setPlan).catch((error: unknown) => {
-      console.warn("Could not load queue plan", error);
-    });
-  }, [queueKey, gpu.model_id]);
 
   useEffect(() => {
     api.imageStats().then(setImageStats).catch((error: unknown) => {
@@ -395,19 +390,20 @@ function LearnedProfiles({ profiles, onRefresh }: { profiles: ModelProfile[]; on
 function SwapPlan({ plan }: { plan: QueuePlan | null }) {
   const typeColor = (t: string) => (t === "image" ? "bg-accent/20 text-accent-fg border-accent/30" : "bg-emerald-500/20 text-emerald-200 border-emerald-400/30");
   return (
-    <section className="rounded-lg border border-line bg-surface p-4 shadow-panel">
+    <section aria-labelledby="system-queue-plan" className="rounded-lg border border-line bg-surface p-4 shadow-panel">
       <div className="mb-3 flex items-baseline justify-between">
-        <h3 className="text-sm font-semibold text-ui">Queue plan</h3>
+        <h3 id="system-queue-plan" className="text-sm font-semibold text-ui">Queue plan</h3>
         <span className="text-xs text-ui-subtle">
           {plan && plan.queued > 0
-            ? `${plan.queued} queued · ${plan.swaps} swap${plan.swaps === 1 ? "" : "s"}`
+            ? `${plan.queued} queued · ${plan.steps.length ? `${plan.swaps} swap${plan.swaps === 1 ? "" : "s"}` : "paused"}`
             : "queue empty"}
         </span>
       </div>
+      <QueueWaitNotice plan={plan} />
       {!plan || plan.queued === 0 ? (
         <div className="text-sm text-ui-subtle">Nothing queued — no model swaps planned.</div>
-      ) : (
-        <div className="flex flex-wrap items-center gap-1.5 text-xs">
+      ) : plan.steps.length > 0 ? (
+        <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
           <span className="rounded-md border border-line bg-control px-2 py-1 text-ui-subtle">
             now: {plan.current_model ?? "idle"}
           </span>
@@ -421,8 +417,8 @@ function SwapPlan({ plan }: { plan: QueuePlan | null }) {
             </span>
           ))}
         </div>
-      )}
-      {plan && plan.queued > 0 && (
+      ) : null}
+      {plan && plan.steps.length > 0 && (
         <p className="mt-2 text-[11px] text-ui-subtle">
           The scheduler drains same-model jobs together to minimize swaps; this is the predicted order.
         </p>

@@ -421,18 +421,29 @@ async def queue_plan(
     session: AsyncSession = Depends(get_session),
     registry: ModelRegistry = Depends(get_registry),
     arbiter: GpuArbiter = Depends(get_arbiter),
+    worker: Worker = Depends(get_worker),
 ) -> QueuePlanOut:
-    """Predict how the scheduler will drain the current queue: the model-swap
-    count and the run sequence. Lets the user trust that a mixed batch swaps once
-    and uses the same selection rule as the live worker."""
+    """Predict the runnable queue under the worker's current restrictions."""
     rows = await queue_service.list_jobs(session, status=JobStatus.QUEUED, limit=1000)
+    paused, pin = worker.queue_admission()
+    blocked_reason = None
+    eligible = rows
+    if paused:
+        eligible = []
+        blocked_reason = "voice_lane"
+    elif pin is not None:
+        eligible = [job for job in rows if job.model_id == pin.get("model_id")]
+        blocked_reason = "resident_pinned"
+    blocked = len(rows) - len(eligible)
     cur = arbiter.current
     current_model_id = cur.descriptor.id if cur is not None else None
     current_type = cur.descriptor.job_type.value if cur is not None else None
-    swaps, steps = plan_queue(rows, current_model_id, current_type, cur.descriptor.quant if cur else None)
+    swaps, steps = plan_queue(eligible, current_model_id, current_type, cur.descriptor.quant if cur else None)
     names = {d.id: d.name for d in registry.descriptors()}
     return {
         "queued": len(rows),
+        "blocked": blocked,
+        "blocked_reason": blocked_reason if blocked else None,
         "swaps": swaps,
         "current_model_id": current_model_id,
         "current_model": cur.descriptor.name if cur is not None else None,
