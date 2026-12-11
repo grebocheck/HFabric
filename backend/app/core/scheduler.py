@@ -413,7 +413,7 @@ class Worker:
                     await self._results.finish_image(snap, records)
             elif snap.type is JobType.VIDEO:
                 assert isinstance(backend, VideoBackend)
-                record = await backend.generate(snap.params, progress)
+                record = await backend.generate({**snap.params, "_video_job_id": snap.id}, progress)
                 if self._cancel_current:
                     failed = True
                     await self._results.discard_video(record)

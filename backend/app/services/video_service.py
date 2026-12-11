@@ -12,8 +12,8 @@ from pathlib import Path
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..core.enums import JobType, ModelFamily
-from ..db.models import Video
+from ..core.enums import JobStatus, JobType, ModelFamily
+from ..db.models import Job, Video
 
 _VIDEO_FAMILIES = {family.value for family in ModelFamily if family.job_type is JobType.VIDEO}
 
@@ -22,11 +22,35 @@ async def recover_output_history(session: AsyncSession, outputs_dir: Path) -> in
     """Recover completed bundles after an interrupted result transaction."""
     paths = tuple((await session.execute(select(Video.path))).scalars().all())
     records = await asyncio.to_thread(_recoverable_bundles, outputs_dir, paths)
-    session.add_all(Video(**record) for record in records)
+    if not records:
+        return 0
+    running = (await session.scalars(
+        select(Job).where(Job.type == JobType.VIDEO, Job.status == JobStatus.RUNNING)
+    )).all()
+    jobs = {job.id: job for job in running if not job.params.get("assistant_message_id")}
+    for record, owner in records:
+        job = None
+        if owner is not None:
+            job_id, model_id = owner
+            candidate = jobs.get(job_id)
+            if candidate is not None and candidate.model_id == model_id and candidate.status == JobStatus.RUNNING:
+                job = candidate
+        video = Video(**record, job_id=job.id if job else None)
+        session.add(video)
+        if job is not None:
+            # Lifespan commits both changes before the worker requeues orphans.
+            await session.flush()
+            job.status = JobStatus.DONE
+            job.progress = 1.0
+            job.result = {"video_id": video.id}
+            job.finished_at = video.created_at
+            job.error = None
     return len(records)
 
 
-def _recoverable_bundles(outputs_dir: Path, stored_paths: tuple[str, ...]) -> list[dict]:
+def _recoverable_bundles(
+    outputs_dir: Path, stored_paths: tuple[str, ...]
+) -> list[tuple[dict, tuple[str, str] | None]]:
     root = outputs_dir.resolve()
     known = set()
     for path in stored_paths:
@@ -60,14 +84,25 @@ def _recoverable_bundles(outputs_dir: Path, stored_paths: tuple[str, ...]) -> li
                 for key, suffix in (("poster_path", ".poster.webp"), ("thumb_path", ".thumb.webp")):
                     path = video.with_suffix(suffix)
                     companions[key] = str(path) if path.resolve().is_relative_to(root) and path.is_file() else None
+                owner = None
+                if "_hfabric_completion" in meta:
+                    marker = meta.pop("_hfabric_completion")
+                    if not isinstance(marker, dict) or type(marker.get("version")) is not int or marker["version"] != 1:
+                        continue
+                    job_id, model_id = marker.get("job_id"), marker.get("model_id")
+                    if not isinstance(job_id, str) or not isinstance(model_id, str):
+                        continue
+                    if any(path is None or Path(path).stat().st_size == 0 for path in companions.values()):
+                        continue
+                    owner = (job_id, model_id)
                 seed = meta.get("seed")
-                records.append({
-                    "job_id": None, "path": str(video), **companions, **dimensions,
+                records.append(({
+                    "path": str(video), **companions, **dimensions,
                     "seed": seed if type(seed) is int and 0 <= seed < 2**63 else None,
-                    "fps": fps, "duration_s": dimensions["frames"] / fps,
+                    "fps": fps, "duration_s": round(dimensions["frames"] / fps, 3) if owner else dimensions["frames"] / fps,
                     "family": meta["family"], "params": meta,
                     "created_at": datetime.fromtimestamp(sidecar.stat().st_mtime, UTC),
-                })
+                }, owner))
                 known.add(video)
             except (OSError, ValueError, RuntimeError, OverflowError):
                 # Partial/corrupt bundles remain on disk for diagnosis.

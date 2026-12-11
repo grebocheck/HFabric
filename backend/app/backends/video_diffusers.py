@@ -364,7 +364,7 @@ class DiffusersVideoBackend(VideoBackend):
             requested_frames=frames, fps=fps, steps=steps, guidance=guidance, seed=seed, mode=mode,
         )
         meta["stub"] = True
-        return await asyncio.to_thread(self._persist, rendered, meta)
+        return await asyncio.to_thread(self._persist, rendered, meta, job_id=params.get("_video_job_id"))
 
     async def _generate_real(
         self,
@@ -442,7 +442,7 @@ class DiffusersVideoBackend(VideoBackend):
             params, width=width, height=height, frames=len(rendered),
             requested_frames=frames, fps=fps, steps=steps, guidance=guidance, seed=seed, mode=mode,
         )
-        return await asyncio.to_thread(self._persist, rendered, meta)
+        return await asyncio.to_thread(self._persist, rendered, meta, job_id=params.get("_video_job_id"))
 
     def _pipeline_for_mode(self, mode: str):
         if mode != "i2v":
@@ -479,7 +479,9 @@ class DiffusersVideoBackend(VideoBackend):
                 raise ValueError("this video model does not support image-to-video")
         return self._i2v_pipe
 
-    def _persist(self, frames: list[Any], meta: dict[str, Any]) -> dict[str, Any]:
+    def _persist(
+        self, frames: list[Any], meta: dict[str, Any], *, job_id: str | None = None
+    ) -> dict[str, Any]:
         pil_frames = [self._to_pil(frame) for frame in frames]
         if not pil_frames:
             raise RuntimeError("video pipeline returned no frames")
@@ -498,7 +500,13 @@ class DiffusersVideoBackend(VideoBackend):
         final_paths = (video_path, poster_path, thumb_path, video_path.with_suffix(".json"))
         with tempfile.TemporaryDirectory(prefix=".video-", dir=out_dir) as staging:
             staged_paths = tuple(Path(staging) / path.name for path in final_paths)
-            self._write_bundle(pil_frames, meta, *staged_paths[:3])
+            sidecar = meta
+            if job_id is not None:
+                sidecar = {
+                    **meta,
+                    "_hfabric_completion": {"version": 1, "job_id": job_id, "model_id": self.descriptor.id},
+                }
+            self._write_bundle(pil_frames, sidecar, *staged_paths[:3])
             try:
                 for source, destination in zip(staged_paths, final_paths, strict=True):
                     os.replace(source, destination)
