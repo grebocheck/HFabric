@@ -10,6 +10,8 @@ swap), so a regression in phase-batching fails the build.
 from __future__ import annotations
 
 import asyncio
+import json
+from pathlib import Path
 
 from httpx import AsyncClient
 import pytest
@@ -207,6 +209,8 @@ async def test_media_job_completion_preserves_event_contract(app_client, job_typ
         assert persisted["result"]["image_ids"] == [ready["image_id"]]
     else:
         assert persisted["result"]["video_id"] == ready["video_id"]
+        sidecar = json.loads(Path(ready["path"]).with_suffix(".json").read_text(encoding="utf-8"))
+        assert sidecar["_hfabric_completion"] == {"version": 1, "job_id": job_id, "model_id": model["id"]}
 
 
 @pytest.mark.parametrize("voice", ["live", "exclusive"])
