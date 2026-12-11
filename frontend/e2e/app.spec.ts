@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
+import { openTool, workspaceTools } from "./support/workspaceNavigation";
 
 import { installApiStub } from "./support/apiStub";
 
@@ -57,9 +58,10 @@ test("workspace tabs select and label the active panel", async ({ page }) => {
   await expect(history).toHaveAttribute("aria-selected", "true");
   await expect(page.locator("#workspace-panel-history")).toBeVisible();
 
-  const notes = workspaceTabs.getByRole("tab", { name: "Notes" });
-  await notes.click();
-  await expect(notes).toHaveAttribute("aria-selected", "true");
+  await openTool(page, "Notes");
+  const notes = workspaceTools(page);
+  await expect(notes).toHaveAccessibleName("Tools: Notes");
+  await expect(page.getByRole("region", { name: "Notes", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Notes" })).toBeVisible();
   await expectNoSeriousAxeViolations(page);
 
@@ -223,7 +225,7 @@ test("settings load failure is visible and retryable", async ({ page }) => {
     },
   });
   await page.goto("/");
-  await page.getByRole("tablist", { name: "Workspaces" }).getByRole("tab", { name: "Settings" }).click();
+  await openTool(page, "Settings");
 
   await expect(page.getByText(/settings unavailable/i).first()).toBeVisible();
   const before = observed.filter(({ path }) => path === "/api/settings").length;
@@ -352,7 +354,7 @@ test("voice keeps tuning drafts through bypass and routing updates while live st
     await route.fulfill({ json: voiceStatus });
   });
   await page.goto("/");
-  await page.getByRole("tablist", { name: "Workspaces" }).getByRole("tab", { name: "Voice" }).click();
+  await openTool(page, "Voice");
 
   await expect(page.getByRole("button", { name: "Start Live" })).toBeDisabled();
   await expect(page.getByRole("button", { name: /Download voice assets/ })).toBeVisible();
@@ -400,13 +402,13 @@ test("notes save on workspace navigation before the autosave delay", async ({ pa
   });
   await page.goto("/");
   const tabs = page.getByRole("tablist", { name: "Workspaces" });
-  await tabs.getByRole("tab", { name: "Notes", exact: true }).click();
+  await openTool(page, "Notes");
   const editor = page.getByPlaceholder("Scratch here...");
   await expect(editor).toHaveValue("original");
   await editor.fill("Keep this draft across navigation");
   await tabs.getByRole("tab", { name: "History", exact: true }).click();
   await expect.poll(() => note.content).toBe("Keep this draft across navigation");
-  await tabs.getByRole("tab", { name: "Notes", exact: true }).click();
+  await openTool(page, "Notes");
   await expect(editor).toHaveValue("Keep this draft across navigation");
 });
 
@@ -429,7 +431,7 @@ test("chat shares the app socket and restores a reply completed while disconnect
   });
   await page.route("**/api/jobs/chat-job", (route) => route.fulfill({ json: { id: "chat-job", status: finished ? "done" : "running", result: {} } }));
   await page.goto("/");
-  await page.getByRole("tablist", { name: "Workspaces" }).getByRole("tab", { name: "LLM", exact: true }).click();
+  await page.getByRole("tablist", { name: "Workspaces" }).getByRole("tab", { name: "Chat", exact: true }).click();
   await expect(page.getByText("Recovery chat", { exact: true })).toBeVisible();
   const input = page.getByPlaceholder(/Message/);
   await expect(input).toBeEnabled();
@@ -472,7 +474,7 @@ test("chat recovers malformed defaults and keeps sampling scoped to the selected
     } });
   });
   await page.goto("/");
-  await page.getByRole("tablist", { name: "Workspaces" }).getByRole("tab", { name: "LLM", exact: true }).click();
+  await page.getByRole("tablist", { name: "Workspaces" }).getByRole("tab", { name: "Chat", exact: true }).click();
   await page.getByRole("button", { name: "Advanced sampling" }).click();
   await expect(page.getByLabel("seed", { exact: true })).toHaveValue("41");
   await page.getByText("Plain chat", { exact: true }).click();
@@ -486,13 +488,13 @@ test("chat recovers malformed defaults and keeps sampling scoped to the selected
 });
 
 test("narrow workspace navigation reveals restored and keyboard-selected tabs", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
+  await page.setViewportSize({ width: 320, height: 844 });
   await installApiStub(page, { welcomeSeen: true });
   await page.goto("/");
 
   const strip = page.getByRole("tablist", { name: "Workspaces" });
   const images = strip.getByRole("tab", { name: "Images", exact: true });
-  const settings = strip.getByRole("tab", { name: "Settings", exact: true });
+  const models = strip.getByRole("tab", { name: "Models", exact: true });
   const scrollLeft = page.getByRole("button", { name: "Scroll workspaces left" });
   const scrollRight = page.getByRole("button", { name: "Scroll workspaces right" });
 
@@ -503,17 +505,17 @@ test("narrow workspace navigation reveals restored and keyboard-selected tabs", 
 
   await images.focus();
   await page.keyboard.press("End");
-  await expect(settings).toBeFocused();
-  await expect(settings).toHaveAttribute("aria-selected", "true");
-  await expect(settings).toBeInViewport({ ratio: 0.99 });
+  await expect(models).toBeFocused();
+  await expect(models).toHaveAttribute("aria-selected", "true");
+  await expect(models).toBeInViewport({ ratio: 0.99 });
   await expect(scrollRight).toBeDisabled();
 
   await page.reload();
-  await expect(settings).toHaveAttribute("aria-selected", "true");
-  await expect(settings).toBeInViewport({ ratio: 0.99 });
+  await expect(models).toHaveAttribute("aria-selected", "true");
+  await expect(models).toBeInViewport({ ratio: 0.99 });
   await expect(scrollRight).toBeDisabled();
 
-  await settings.focus();
+  await models.focus();
   await page.keyboard.press("Home");
   await expect(images).toBeFocused();
   await expect(images).toBeInViewport({ ratio: 0.99 });
@@ -543,7 +545,7 @@ test("queue plan explains blocked work on reload and refreshes when the GPU is r
     steps: paused ? [] : [{ model_id: "studio", model: "Studio model", type: "image", count: 2 }],
   } }));
   await page.goto("/");
-  await page.getByRole("tablist", { name: "Workspaces" }).getByRole("tab", { name: "System" }).click();
+  await openTool(page, "System");
   const plan = page.getByRole("region", { name: "Queue plan" });
   await expect(plan.getByRole("status")).toContainText("2 jobs waiting. A voice operation is using the GPU.");
   await expect(plan.getByText("Studio model")).toHaveCount(0);
@@ -567,4 +569,42 @@ test("queue plan explains blocked work on reload and refreshes when the GPU is r
   await emitGpu([]);
   await expect(plan.getByText("Studio model")).toBeVisible();
   await expect(plan.getByRole("status")).toHaveCount(0);
+});
+
+test("Tools keeps all secondary workspaces reachable on a phone using the keyboard", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await installApiStub(page, { welcomeSeen: true });
+  await page.goto("/");
+
+  const tools = workspaceTools(page);
+  const panel = page.locator("#workspace-tools");
+  const tabs = page.getByRole("tablist", { name: "Workspaces" }).getByRole("tab");
+  await expect(tabs).toHaveText(["Images", "Video", "History", "Chat", "Models"]);
+  await expect(page.getByRole("button", { name: "Scroll workspaces right" })).toBeHidden();
+  await expect(tabs.last()).toBeInViewport({ ratio: 0.99 });
+  await expect(panel).toBeHidden();
+  await tools.focus();
+  await page.keyboard.press("Enter");
+  await expect(tools).toHaveAttribute("aria-expanded", "true");
+  await expect(panel.getByRole("button")).toHaveText([
+    "TTS", "Transcribe", "Voice", "Notes", "Code", "RAG", "System", "Settings",
+  ]);
+  await expect(panel).toBeInViewport({ ratio: 0.99 });
+  await page.keyboard.press("Tab");
+  await expect(panel.getByRole("button", { name: "TTS" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(tools).toBeFocused();
+  await expect(panel).toBeHidden();
+  await tools.click();
+  await page.getByRole("tab", { name: "History" }).click();
+  await expect(panel).toBeHidden();
+  await openTool(page, "Notes");
+  await expect(tools).toBeFocused();
+  await page.reload();
+  await expect(tools).toHaveAccessibleName("Tools: Notes");
+  await expect(panel).toBeHidden();
+  await expect(page.getByRole("region", { name: "Notes", exact: true })).toBeVisible();
+  await tools.click();
+  await expect(panel.getByRole("button", { name: "Notes" })).toHaveAttribute("aria-current", "page");
+  await expectNoSeriousAxeViolations(page, "header");
 });

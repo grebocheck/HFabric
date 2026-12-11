@@ -1,14 +1,15 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { View } from "../workspaces";
+import { getToolWorkspace, PRIMARY_WORKSPACES as tabs, type View } from "../workspaces";
+import { WorkspaceTools } from "./WorkspaceTools";
 
 type WorkspaceNavigationProps = {
-  tabs: readonly { id: View; label: string }[];
   view: View;
   onView: (view: View) => void;
   onPrefetch?: (view: View) => void;
 };
 
-export function WorkspaceNavigation({ tabs, view, onView, onPrefetch }: WorkspaceNavigationProps) {
+export function WorkspaceNavigation({ view, onView, onPrefetch }: WorkspaceNavigationProps) {
+  const activeTool = getToolWorkspace(view);
   const shellRef = useRef<HTMLDivElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
   const stripRef = useRef<HTMLDivElement>(null);
@@ -85,64 +86,67 @@ export function WorkspaceNavigation({ tabs, view, onView, onPrefetch }: Workspac
   const scrollButtonClass = "ui-button grid size-9 shrink-0 place-items-center rounded-md text-ui-muted focus-visible:ring-2 focus-visible:ring-accent";
 
   return (
-    <div ref={shellRef} className="col-span-2 row-start-2 flex min-w-0 items-center rounded-lg border border-line bg-control md:col-span-1 md:col-start-2 md:row-start-1">
-      {edges.overflow ? (
-        <button type="button" aria-label="Scroll workspaces left" title="Scroll workspaces left"
-          aria-controls="workspace-navigation-scroll" disabled={!edges.previous} onClick={() => scroll(-1)}
-          className={scrollButtonClass}>
-          <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none">
-            <path d="m10 3-5 5 5 5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-        </button>
-      ) : null}
-      <div ref={viewportRef} id="workspace-navigation-scroll"
-        role="tablist" aria-label="Workspaces" aria-orientation="horizontal"
-        className="min-w-0 flex-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        <div ref={stripRef} role="presentation" className="flex w-max min-w-full items-center gap-1 p-1">
-          {tabs.map((tab, index) => (
-            <button
-              ref={(node) => {
-                if (node) tabRefs.current.set(tab.id, node);
-                else tabRefs.current.delete(tab.id);
-              }}
-              id={`workspace-tab-${tab.id}`}
-              key={tab.id}
-              type="button"
-              role="tab"
-              aria-selected={view === tab.id}
-              aria-controls={`workspace-panel-${tab.id}`}
-              tabIndex={view === tab.id ? 0 : -1}
-              onClick={() => onView(tab.id)}
-              onMouseEnter={() => onPrefetch?.(tab.id)}
-              onFocus={() => onPrefetch?.(tab.id)}
-              onKeyDown={(event) => {
-                if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-                const target = keyboardTarget(index, event.key);
-                if (!target) return;
-                event.preventDefault();
-                onView(target.id);
-                tabRefs.current.get(target.id)?.focus({ preventScroll: true });
-              }}
-              className={`shrink-0 whitespace-nowrap rounded-md px-3 py-1 text-sm font-medium transition focus-visible:ring-2 focus-visible:ring-accent ${
-                view === tab.id
-                  ? "bg-accent text-ui-inverse shadow-sm"
-                  : "text-ui-muted hover:bg-control-hover hover:text-ui"
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
+    <nav aria-label="Workspace navigation" className="col-span-2 row-start-2 flex min-w-0 items-center gap-1 md:col-span-1 md:col-start-2 md:row-start-1">
+      <div ref={shellRef} className="flex min-w-0 flex-1 items-center rounded-lg border border-line bg-control">
+        {edges.overflow ? (
+          <button type="button" aria-label="Scroll workspaces left" title="Scroll workspaces left"
+            aria-controls="workspace-navigation-scroll" disabled={!edges.previous} onClick={() => scroll(-1)}
+            className={scrollButtonClass}>
+            <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none">
+              <path d="m10 3-5 5 5 5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </button>
+        ) : null}
+        <div ref={viewportRef} id="workspace-navigation-scroll"
+          role="tablist" aria-label="Workspaces" aria-orientation="horizontal"
+          className="min-w-0 flex-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <div ref={stripRef} role="presentation" className="flex w-max min-w-full items-center gap-0.5 p-1 sm:gap-1">
+            {tabs.map((tab, index) => (
+              <button
+                ref={(node) => {
+                  if (node) tabRefs.current.set(tab.id, node);
+                  else tabRefs.current.delete(tab.id);
+                }}
+                id={`workspace-tab-${tab.id}`}
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={view === tab.id}
+                aria-controls={`workspace-panel-${tab.id}`}
+                tabIndex={view === tab.id || (activeTool && index === 0) ? 0 : -1}
+                onClick={() => onView(tab.id)}
+                onMouseEnter={() => onPrefetch?.(tab.id)}
+                onFocus={() => onPrefetch?.(tab.id)}
+                onKeyDown={(event) => {
+                  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+                  const target = keyboardTarget(index, event.key);
+                  if (!target) return;
+                  event.preventDefault();
+                  onView(target.id);
+                  tabRefs.current.get(target.id)?.focus({ preventScroll: true });
+                }}
+                className={`shrink-0 whitespace-nowrap rounded-md px-1.5 py-1.5 sm:px-3 text-sm font-medium transition focus-visible:ring-2 focus-visible:ring-accent ${
+                  view === tab.id
+                    ? "bg-accent text-ui-inverse shadow-sm"
+                    : "text-ui-muted hover:bg-control-hover hover:text-ui"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
         </div>
+        {edges.overflow ? (
+          <button type="button" aria-label="Scroll workspaces right" title="Scroll workspaces right"
+            aria-controls="workspace-navigation-scroll" disabled={!edges.next} onClick={() => scroll(1)}
+            className={scrollButtonClass}>
+            <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none">
+              <path d="m6 3 5 5-5 5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </button>
+        ) : null}
       </div>
-      {edges.overflow ? (
-        <button type="button" aria-label="Scroll workspaces right" title="Scroll workspaces right"
-          aria-controls="workspace-navigation-scroll" disabled={!edges.next} onClick={() => scroll(1)}
-          className={scrollButtonClass}>
-          <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none">
-            <path d="m6 3 5 5-5 5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-        </button>
-      ) : null}
-    </div>
+      <WorkspaceTools view={view} onView={onView} onPrefetch={onPrefetch} />
+    </nav>
   );
 }
