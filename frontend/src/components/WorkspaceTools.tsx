@@ -49,7 +49,7 @@ export function WorkspaceTools({ view, onView, onPrefetch }: WorkspaceToolsProps
         aria-expanded={open}
         aria-controls="workspace-tools"
         onClick={() => setOpen((previous) => !previous)}
-        className={`ui-button inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-md border border-line px-2.5 text-sm font-medium focus-visible:ring-2 focus-visible:ring-accent ${active
+        className={`ui-button inline-flex h-9 items-center gap-1 whitespace-nowrap rounded-md border border-line px-2 text-sm sm:gap-1.5 sm:px-2.5 font-medium focus-visible:ring-2 focus-visible:ring-accent ${active
           ? "bg-accent text-ui-inverse"
           : "bg-control text-ui-muted hover:bg-control-hover hover:text-ui"
         }`}

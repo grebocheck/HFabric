@@ -100,7 +100,7 @@ export function WorkspaceNavigation({ view, onView, onPrefetch }: WorkspaceNavig
         <div ref={viewportRef} id="workspace-navigation-scroll"
           role="tablist" aria-label="Workspaces" aria-orientation="horizontal"
           className="min-w-0 flex-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          <div ref={stripRef} role="presentation" className="flex w-max min-w-full items-center gap-0.5 p-1 sm:gap-1">
+          <div ref={stripRef} role="presentation" className="flex w-max min-w-full items-center p-1 sm:gap-1">
             {tabs.map((tab, index) => (
               <button
                 ref={(node) => {
