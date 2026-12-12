@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import { installApiStub } from "./support/apiStub";
+import { openTool } from "./support/workspaceNavigation";
 
 const pixel = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jIYQAAAAASUVORK5CYII=";
 const model = { id: "klein", name: "FLUX.2 Klein", family: "flux2", job_type: "image", size_bytes: 1, loaded: false,
@@ -78,7 +79,7 @@ test("image controls, queue and grouped settings fit narrow and wide screens", a
     await page.getByRole("button", { name: "Move job 1 up" }).scrollIntoViewIfNeeded();
     await expect(page.getByRole("button", { name: "Move job 1 up" })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
-    await page.getByRole("tab", { name: "Settings", exact: true }).click();
+    await openTool(page, "Settings");
     await expect(page.getByRole("group", { name: "FLUX.2", exact: true })).toBeVisible();
     await expect(page.getByRole("spinbutton", { name: /FLUX.2 steps/ })).toBeVisible();
     await expect(page.getByText("FLUX.2 quant", { exact: true })).toHaveCount(0);

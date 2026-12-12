@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { installApiStub } from "./support/apiStub";
+import { openTool, workspaceTools } from "./support/workspaceNavigation";
 
 test("Chat sampling and editor parameters survive reload without being replaced by initial defaults", async ({
   page,
@@ -41,7 +42,7 @@ test("Chat sampling and editor parameters survive reload without being replaced 
   await expect(page.getByPlaceholder("Describe what should change...")).toHaveValue(
     "Retained edit instruction",
   );
-  await page.getByRole("tab", { name: "LLM", exact: true }).click();
+  await page.getByRole("tab", { name: "Chat", exact: true }).click();
   await page.getByRole("button", { name: "Advanced sampling" }).click();
   await expect(page.getByLabel("seed", { exact: true })).toHaveValue("41");
   await page.getByLabel("seed", { exact: true }).fill("0");
@@ -86,7 +87,7 @@ test("Voice restores the selected model and unapplied tuning after navigation an
     },
   });
   await page.goto("/");
-  await page.getByRole("tab", { name: "Voice", exact: true }).click();
+  await openTool(page, "Voice");
   const model = page.getByRole("combobox", { name: "Voice model", exact: true });
   await model.click();
   await page.getByRole("option", { name: /Voice second/ }).click();
@@ -97,13 +98,10 @@ test("Voice restores the selected model and unapplied tuning after navigation an
   await pitch.fill("11");
   await expect(page.getByText("unsaved tuning", { exact: true })).toBeVisible();
   await page.getByRole("tab", { name: "Images", exact: true }).click();
-  await page.getByRole("tab", { name: "Voice", exact: true }).click();
+  await openTool(page, "Voice");
   await expect(pitch).toHaveValue("11");
   await page.reload();
-  await expect(page.getByRole("tab", { name: "Voice", exact: true })).toHaveAttribute(
-    "aria-selected",
-    "true",
-  );
+  await expect(workspaceTools(page)).toHaveAccessibleName("Tools: Voice");
   await expect(pitch).toHaveValue("11");
   await expect(model).toContainText("Voice second");
   await expect(page.getByText("unsaved tuning", { exact: true })).toBeVisible();
@@ -130,12 +128,12 @@ test("Video, TTS and Transcribe retain parameters and drafts through reload", as
   await page.reload();
   await expect(page.getByRole("textbox", { name: "Video prompt" })).toHaveValue("Retained video draft");
   await expect(page.getByRole("spinbutton", { name: "Steps", exact: true })).toHaveValue("23");
-  await page.getByRole("tab", { name: "TTS", exact: true }).click();
+  await openTool(page, "TTS");
   const text = page.locator("#workspace-panel-tts textarea");
   await text.fill("Retained narration");
   await page.reload();
   await expect(text).toHaveValue("Retained narration");
-  await page.getByRole("tab", { name: "Transcribe", exact: true }).click();
+  await openTool(page, "Transcribe");
   await page.getByRole("textbox", { name: "Language", exact: true }).fill("uk");
   await page.getByRole("textbox", { name: "Prompt", exact: true }).fill("Retained transcription context");
   await page.reload();

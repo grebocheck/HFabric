@@ -27,7 +27,7 @@ import {
   loadVoice,
   prefetchWorkspace,
 } from "./workspaceLoaders";
-import { VIEW_IDS, WORKSPACES, type View } from "./workspaces";
+import { getToolWorkspace, VIEW_IDS, WORKSPACES, type View } from "./workspaces";
 
 const ChatPanel = lazy(() => loadChat().then((module) => ({ default: module.ChatPanel })));
 const CodePanel = lazy(() => loadCode().then((module) => ({ default: module.CodePanel })));
@@ -305,6 +305,7 @@ export default function App() {
       </main>
     ),
   };
+  const activeTool = getToolWorkspace(view);
   const activeRenderer = workspaceRenderers[view] ?? workspaceRenderers.images;
   tabIdsRef.current = [...VIEW_IDS];
 
@@ -333,7 +334,6 @@ export default function App() {
         mem={mem}
         view={view}
         theme={theme}
-        tabs={[...WORKSPACES]}
         onView={setView}
         onPrefetch={prefetchWorkspace}
         onFree={onFree}
@@ -391,8 +391,9 @@ export default function App() {
 
       <div
         id={`workspace-panel-${view}`}
-        role="tabpanel"
-        aria-labelledby={`workspace-tab-${view}`}
+        role={activeTool ? "region" : "tabpanel"}
+        aria-label={activeTool?.label}
+        aria-labelledby={activeTool ? undefined : `workspace-tab-${view}`}
         className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
       >
         <ErrorBoundary key={view} compact fallbackTitle="This workspace could not render">

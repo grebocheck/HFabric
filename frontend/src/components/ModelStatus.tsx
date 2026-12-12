@@ -33,7 +33,6 @@ export function ModelStatus({
   mem,
   view,
   theme,
-  tabs,
   onView,
   onPrefetch,
   onFree,
@@ -48,7 +47,6 @@ export function ModelStatus({
   mem: MemSnapshot | null;
   view: View;
   theme: AppTheme;
-  tabs: { id: View; label: string }[];
   onView: (v: View) => void;
   onPrefetch?: (view: View) => void;
   onFree: () => void;
@@ -93,7 +91,7 @@ export function ModelStatus({
           )}
         </div>
 
-        <WorkspaceNavigation tabs={tabs} view={view} onView={onView} onPrefetch={onPrefetch} />
+        <WorkspaceNavigation view={view} onView={onView} onPrefetch={onPrefetch} />
       </div>
 
       <div className="col-start-2 row-start-1 flex shrink-0 items-center gap-2 text-sm md:col-start-3 md:gap-3">
