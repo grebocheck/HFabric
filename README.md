@@ -39,8 +39,9 @@ on your machine; nothing is sent to a cloud service.
 > and now open to other testers, but it has **not** had wide hardware coverage yet.
 >
 > - **What works:** the full local pipeline — chat LLM, image/edit generation, video
->   generation, the VRAM arbiter, and the workspaces — is real-GPU validated on
->   **NVIDIA / Windows**.
+>   generation, the VRAM arbiter, and the workspaces — was validated on a
+>   **Windows CUDA reference machine**. The current release candidate still
+>   needs a fresh real-GPU smoke run.
 > - **What's rough:** AMD ROCm and Apple Silicon are **experimental** (unvalidated on
 >   real hardware); first-run validation is much better, but some hardware-specific
 >   model and audio paths still need more tester coverage.
@@ -71,7 +72,8 @@ on your machine; nothing is sent to a cloud service.
 ## What you can run
 
 The full pipeline (model discovery → queue → arbiter swap → live progress over
-WebSocket → gallery with reproducible metadata) is validated on the GPU today:
+WebSocket → gallery with reproducible metadata) was validated on the Windows
+CUDA reference machine:
 
 - **Image:** SDXL, FLUX, FLUX.2 [klein], Anima, Qwen-Image, and Z-Image generation.
   Choose original BF16 or bitsandbytes NF4/FP4 beside the model where supported;
@@ -103,14 +105,20 @@ aware of what's actually been validated:
 
 | Platform | Profile | Status |
 |----------|---------|--------|
-| **NVIDIA CUDA (Windows)** | `nvidia-cuda` | ✅ **Validated** end-to-end on RTX 5070 Ti 16 GB (Blackwell), 32 GB RAM, Windows 11. The reference path. |
+| **NVIDIA CUDA (Windows)** | `nvidia-cuda` | ✅ **Reference validation:** RTX 5070 Ti 16 GB (Blackwell), 32 GB RAM, Windows 11. The current candidate needs a fresh smoke run. |
 | NVIDIA CUDA (other tiers) | `nvidia-cuda` | ⚠️ Capability-aware (8 GB = SDXL/small-LLM safe mode, 12 GB +quantized LLMs, 16 GB+ richer set). Fast paths auto-disable below the required compute capability. Not yet validated on non-Blackwell silicon. |
 | **AMD ROCm (Linux)** | `amd-rocm-linux` | 🧪 **Experimental** — implemented and unit-tested, but never run on real ROCm hardware. SDXL plus CogVideoX-2B T2V fallback are exposed; CUDA-only features (Nunchaku, LTX/Wan/FramePack video, etc.) auto-disable. Testers welcome. |
 | **Apple Silicon (MPS)** | `apple-mps` | 🧪 **Experimental** — implemented and unit-tested, never run on a real Mac. SDXL + llama.cpp Metal plus CogVideoX-2B T2V fallback are exposed; fp4/CUDA-only families hidden. Testers welcome. |
 | Unsupported / no GPU | `cpu-safe` / STUB | ✅ Always works. CPU-safe falls back gracefully; STUB needs no ML stack at all. |
 
-If you're on ROCm or Apple Silicon and willing to help validate, the
-[GPU smoke checklist](docs/gpu-smoke.md) has the steps and a log to fill in.
+### Help test HFabric
+
+- **Interface only:** use the [STUB quick start](#quick-start-no-gpu). No models
+  or GPU are needed. STUB results are mock outputs and do not validate hardware.
+- **Real hardware:** try the [GPU smoke checklist](docs/gpu-smoke.md) with your
+  selected profile. In a [bug report](https://github.com/grebocheck/HFabric/issues/new?template=bug_report.yml), include
+  the app version or commit, OS, GPU and VRAM, selected profile, and the first
+  step that failed. Find app and hardware details under **Tools → App → System**.
 
 ## Requirements
 
