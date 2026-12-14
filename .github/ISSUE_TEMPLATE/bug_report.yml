@@ -21,7 +21,7 @@ body:
     id: repro
     attributes:
       label: Steps to reproduce
-      description: Exact steps, and the model(s) involved.
+      description: Exact steps, including the first step that failed and the model(s) involved.
       placeholder: |
         1. Select model X
         2. Prompt "…"
@@ -43,7 +43,7 @@ body:
     id: hardware
     attributes:
       label: OS + GPU + VRAM, and the selected profile
-      description: From System tab → Setup doctor, or `python scripts/hardware_probe.py --pretty`.
+      description: From Tools → App → System → Setup doctor, or `python scripts/hardware_probe.py --pretty`.
       placeholder: Windows 11, RTX 5070 Ti 16 GB, profile nvidia-cuda
     validations:
       required: true
@@ -51,7 +51,7 @@ body:
     id: version
     attributes:
       label: Version / commit
-      description: From the System tab (app version) or `git rev-parse --short HEAD`.
+      description: From Tools → App → System (app version) or `git rev-parse --short HEAD`.
       placeholder: 0.1.0 / abc1234
     validations:
       required: true
@@ -59,7 +59,7 @@ body:
     id: logs
     attributes:
       label: Relevant logs
-      description: The relevant tail of `data/logs/hfabric.log` and/or the backend console. (Export diagnostics is coming in a later build.)
+      description: A short relevant excerpt from `data/logs/hfabric.log` or the backend console. Remove tokens, prompts, and personal paths before posting.
       render: text
     validations:
       required: false
